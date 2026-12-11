@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF Image Watermark</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  :root { --bg:#f5f6fa; --card:#fff; --ink:#1f2430; --muted:#6b7280; --brand:#e5322d; --line:#e3e6ee; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--brand); color:#fff; padding:18px 16px; text-align:center; }
+  header h1 { margin:0; font-size:1.4rem; }
+  header p { margin:4px 0 0; opacity:.9; font-size:.9rem; }
+  main { max-width:760px; margin:20px auto; padding:0 14px 40px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .card h2 { margin:0 0 12px; font-size:1rem; }
+  .drop { border:2px dashed var(--line); border-radius:10px; padding:22px 12px; text-align:center; cursor:pointer; color:var(--muted); transition:.15s; }
+  .drop.over, .drop:hover { border-color:var(--brand); color:var(--brand); }
+  .drop strong { display:block; color:var(--ink); margin-bottom:4px; }
+  .drop.has strong { color:#118a3e; }
+  input[type=file] { display:none; }
+  label { display:block; font-size:.88rem; margin:12px 0 4px; font-weight:600; }
+  .row { display:flex; align-items:center; gap:10px; }
+  input[type=range] { flex:1; }
+  .val { min-width:48px; text-align:right; color:var(--muted); font-size:.85rem; }
+  input[type=text], select { width:100%; padding:9px; border:1px solid var(--line); border-radius:8px; font-size:.95rem; background:#fff; }
+  .grid { display:grid; grid-template-columns:repeat(3,44px); gap:6px; }
+  .grid button { width:44px; height:44px; border:1px solid var(--line); background:#fff; border-radius:8px; cursor:pointer; }
+  .grid button.on { background:var(--brand); border-color:var(--brand); }
+  .check { display:flex; align-items:center; gap:8px; margin-top:14px; font-size:.92rem; }
+  .preview { margin-top:12px; text-align:center; }
+  .preview img { max-height:110px; max-width:100%; border:1px solid var(--line); border-radius:8px; background:
+      conic-gradient(#ddd 25%, #fff 0 50%, #ddd 0 75%, #fff 0) 0 0/16px 16px; }
+  .go { width:100%; padding:14px; background:var(--brand); color:#fff; border:0; border-radius:10px; font-size:1.05rem; font-weight:700; cursor:pointer; }
+  .go:disabled { opacity:.5; cursor:not-allowed; }
+  #msg { margin-top:10px; font-size:.9rem; text-align:center; }
+  .err { color:#c0262d; } .ok { color:#118a3e; }
+  #dl { display:none; margin-top:12px; text-align:center; }
+  #dl a { display:inline-block; padding:12px 22px; background:#118a3e; color:#fff; text-decoration:none; border-radius:10px; font-weight:700; }
+  small { color:var(--muted); }
+  .mini { flex:1; padding:10px; border:1px solid var(--line); background:#fff; border-radius:8px; font-size:.92rem; font-weight:600; cursor:pointer; }
+  .mini.del { color:#c0262d; }
+  #tplNote { display:block; margin-top:10px; }
+  .pvbar { display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:10px; }
+  .pvbar button { width:40px; height:40px; border:1px solid var(--line); background:#fff; border-radius:8px; font-size:1.2rem; cursor:pointer; }
+  .pvbar button:disabled { opacity:.4; }
+  #pvCanvas { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,.08); }
+  #pvNote { display:block; margin-top:8px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Add Image Watermark to PDF</h1>
+  <p>Files aapke browser me hi process hoti hain — kahin upload nahi hoti.</p>
+</header>
+
+<main>
+  <div class="card">
+    <h2>★ Saved templates</h2>
+    <select id="tplSel"><option value="">— Koi template nahi —</option></select>
+    <div class="row" style="margin-top:10px">
+      <input type="text" id="tplName" placeholder="Template ka naam (jaise: Company Logo)">
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="mini" id="tplSave">💾 Save / Update</button>
+      <button class="mini del" id="tplDel">🗑 Delete</button>
+    </div>
+    <small id="tplNote">Watermark image + saari settings save ho jati hain. Next time sirf PDF select karna hai. Ye sirf isi browser me save hota hai.</small>
+  </div>
+
+  <div class="card">
+    <h2>1. PDF select karo</h2>
+    <label class="drop" id="pdfDrop">
+      <strong id="pdfName">PDF yaha drop karo ya click karo</strong>
+      <span>.pdf file</span>
+      <input type="file" id="pdfFile" accept="application/pdf">
+    </label>
+  </div>
+
+  <div class="card">
+    <h2>2. Watermark image select karo</h2>
+    <label class="drop" id="imgDrop">
+      <strong id="imgName">Image yaha drop karo ya click karo</strong>
+      <span>PNG / JPG / WEBP (transparent PNG best)</span>
+      <input type="file" id="imgFile" accept="image/*">
+    </label>
+    <div class="preview" id="imgPrev"></div>
+  </div>
+
+  <div class="card">
+    <h2>3. Settings</h2>
+
+    <label>Size (page width ka %)</label>
+    <div class="row"><input type="range" id="size" min="5" max="100" value="30"><span class="val" id="sizeV">30%</span></div>
+
+    <label>Opacity</label>
+    <div class="row"><input type="range" id="opacity" min="5" max="100" value="50"><span class="val" id="opacityV">50%</span></div>
+
+    <label>Rotation</label>
+    <div class="row"><input type="range" id="rotation" min="-180" max="180" value="0"><span class="val" id="rotationV">0°</span></div>
+
+    <label>Position</label>
+    <div class="grid" id="posGrid"></div>
+
+    <div class="check"><input type="checkbox" id="tile"><label for="tile" style="margin:0;font-weight:400">Poore page par repeat (tile) karo</label></div>
+
+    <label>Kin pages par? <small>(all ya jaise 1,3,5-8)</small></label>
+    <input type="text" id="pages" value="all">
+
+    <label>Layer</label>
+    <select id="layer">
+      <option value="over">Content ke upar (over)</option>
+      <option value="under">Content ke neeche (under)*</option>
+    </select>
+    <small>*Under tabhi dikhega jab page ka background transparent ho.</small>
+  </div>
+
+  <div class="card" id="pvWrap" style="display:none">
+    <h2>Preview (live)</h2>
+    <div class="pvbar">
+      <button id="pvPrev">‹</button>
+      <span id="pvInfo">Page 1</span>
+      <button id="pvNext">›</button>
+    </div>
+    <canvas id="pvCanvas"></canvas>
+    <small id="pvNote"></small>
+  </div>
+
+  <button class="go" id="go" disabled>Watermark lagao</button>
+  <div id="msg"></div>
+  <div id="dl"></div>
+</main>
+
+<script>
+const { PDFDocument, degrees } = PDFLib;
+let pdfBytes = null, pdfFileName = 'document.pdf', imgBitmapPng = null, position = 4;
+
+const $ = id => document.getElementById(id);
+
+// ---- position grid ----
+const arrows = ['↖','↑','↗','←','●','→','↙','↓','↘'];
+arrows.forEach((a, i) => {
+  const b = document.createElement('button');
+  b.textContent = a;
+  if (i === position) b.classList.add('on');
+  b.onclick = () => {
+    position = i;
+    [...$('posGrid').children].forEach((c, j) => c.classList.toggle('on', j === i));
+  };
+  $('posGrid').appendChild(b);
+});
+
+// ---- sliders ----
+const bind = (id, suffix) => $(id).addEventListener('input', () => $(id + 'V').textContent = $(id).value + suffix);
+bind('size', '%'); bind('opacity', '%'); bind('rotation', '°');
+
+// ---- file pickers + drag/drop ----
+function setupDrop(dropId, inputId, handler) {
+  const d = $(dropId), inp = $(inputId);
+  inp.addEventListener('change', () => inp.files[0] && handler(inp.files[0]));
+  ['dragover', 'dragenter'].forEach(e => d.addEventListener(e, ev => { ev.preventDefault(); d.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(e => d.addEventListener(e, ev => { ev.preventDefault(); d.classList.remove('over'); }));
+  d.addEventListener('drop', ev => ev.dataTransfer.files[0] && handler(ev.dataTransfer.files[0]));
+}
+
+setupDrop('pdfDrop', 'pdfFile', async f => {
+  if (f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf')) return msg('Sirf PDF file select karo.', true);
+  pdfBytes = new Uint8Array(await f.arrayBuffer());
+  pdfFileName = f.name;
+  $('pdfName').textContent = '✓ ' + f.name;
+  $('pdfDrop').classList.add('has');
+  msg(''); refreshBtn(); refreshPreview();
+});
+
+setupDrop('imgDrop', 'imgFile', async f => {
+  if (!f.type.startsWith('image/')) return msg('Sirf image file select karo.', true);
+  try {
+    imgBitmapPng = await toPngBytes(f);
+    $('imgName').textContent = '✓ ' + f.name;
+    $('imgDrop').classList.add('has');
+    const url = URL.createObjectURL(new Blob([imgBitmapPng], { type: 'image/png' }));
+    $('imgPrev').innerHTML = '<img src="' + url + '" alt="preview">';
+    msg(''); refreshBtn(); refreshPreview();
+  } catch (e) { msg('Image read nahi ho payi.', true); }
+});
+
+// Convert any image to PNG (keeps transparency) via canvas
+function toPngBytes(file) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      c.getContext('2d').drawImage(img, 0, 0);
+      c.toBlob(async b => res(new Uint8Array(await b.arrayBuffer())), 'image/png');
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = rej;
+    img.src = url;
+  });
+}
+
+function refreshBtn() { $('go').disabled = !(pdfBytes && imgBitmapPng); }
+function msg(t, err) { $('msg').textContent = t; $('msg').className = err ? 'err' : 'ok'; }
+
+// ---- page range parser ----
+function parsePages(str, total) {
+  str = str.trim().toLowerCase();
+  if (!str || str === 'all') return [...Array(total).keys()];
+  const set = new Set();
+  for (const part of str.split(',')) {
+    const m = part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+    if (!m) throw new Error('Pages ka format galat hai. Example: 1,3,5-8');
+    const a = +m[1], b = m[2] ? +m[2] : a;
+    for (let i = Math.min(a, b); i <= Math.max(a, b); i++) if (i >= 1 && i <= total) set.add(i - 1);
+  }
+  if (!set.size) throw new Error('Ye pages PDF me nahi hain.');
+  return [...set].sort((x, y) => x - y);
+}
+
+// ---- main ----
+$('go').addEventListener('click', async () => {
+  $('go').disabled = true; $('dl').style.display = 'none';
+  msg('Processing...');
+  try {
+    const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+    const img = await doc.embedPng(imgBitmapPng);
+    const pages = doc.getPages();
+    const targets = parsePages($('pages').value, pages.length);
+
+    const sizePct = +$('size').value / 100;
+    const opacity = +$('opacity').value / 100;
+    const angle = +$('rotation').value;
+    const rad = angle * Math.PI / 180;
+    const cos = Math.cos(rad), sin = Math.sin(rad);
+    const tile = $('tile').checked;
+    const under = $('layer').value === 'under';
+    const margin = 24;
+
+    // pdf-lib rotates around the image's bottom-left corner,
+    // so we shift x/y to make the image rotate around its centre.
+    const draw = (page, cx, cy, w, h) => {
+      const x = cx - ((w / 2) * cos - (h / 2) * sin);
+      const y = cy - ((w / 2) * sin + (h / 2) * cos);
+      page.drawImage(img, { x, y, width: w, height: h, opacity, rotate: degrees(angle) });
+    };
+
+    for (const idx of targets) {
+      const page = pages[idx];
+      const { width: pw, height: ph } = page.getSize();
+      const w = pw * sizePct;
+      const h = w * (img.height / img.width);
+
+      if (tile) {
+        const gapX = w * 0.5, gapY = h * 0.5;
+        for (let cy = h / 2; cy < ph + h; cy += h + gapY)
+          for (let cx = w / 2; cx < pw + w; cx += w + gapX)
+            draw(page, cx, cy, w, h);
+      } else {
+        const col = position % 3, row = Math.floor(position / 3);
+        const cx = col === 0 ? margin + w / 2 : col === 1 ? pw / 2 : pw - margin - w / 2;
+        const cy = row === 0 ? ph - margin - h / 2 : row === 1 ? ph / 2 : margin + h / 2;
+        draw(page, cx, cy, w, h);
+      }
+    }
+
+    // "under": move the new watermark content before the original content
+    // (simple approach: draw order is fixed in pdf-lib, so we rebuild by
+    //  embedding original pages onto a fresh doc and drawing watermark first)
+    let out;
+    if (under) {
+      const src = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+      const dst = await PDFDocument.create();
+      const dImg = await dst.embedPng(imgBitmapPng);
+      const embedded = await dst.embedPdf(src, src.getPageIndices());
+      embedded.forEach((ep, i) => {
+        const p = dst.addPage([ep.width, ep.height]);
+        if (targets.includes(i)) {
+          const w = ep.width * sizePct, h = w * (dImg.height / dImg.width);
+          const place = (cx, cy) => p.drawImage(dImg, {
+            x: cx - ((w / 2) * cos - (h / 2) * sin),
+            y: cy - ((w / 2) * sin + (h / 2) * cos),
+            width: w, height: h, opacity, rotate: degrees(angle)
+          });
+          if (tile) {
+            for (let cy = h / 2; cy < ep.height + h; cy += h * 1.5)
+              for (let cx = w / 2; cx < ep.width + w; cx += w * 1.5) place(cx, cy);
+          } else {
+            const col = position % 3, row = Math.floor(position / 3);
+            place(
+              col === 0 ? margin + w / 2 : col === 1 ? ep.width / 2 : ep.width - margin - w / 2,
+              row === 0 ? ep.height - margin - h / 2 : row === 1 ? ep.height / 2 : margin + h / 2
+            );
+          }
+        }
+        p.drawPage(ep);
+      });
+      out = await dst.save();
+    } else {
+      out = await doc.save();
+    }
+
+    const blob = new Blob([out], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const name = pdfFileName.replace(/\.pdf$/i, '') + '-watermarked.pdf';
+    $('dl').innerHTML = '<a href="' + url + '" download="' + name + '">⬇ Download PDF</a>';
+    $('dl').style.display = 'block';
+    msg('Ho gaya! ' + targets.length + ' page(s) par watermark laga.');
+  } catch (e) {
+    console.error(e);
+    msg(e.message || 'Kuch galat ho gaya.', true);
+  } finally {
+    refreshBtn();
+  }
+});
+
+// ================= LIVE PREVIEW (pdf.js) =================
+if (window.pdfjsLib) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+}
+let pvDoc = null, pvDocSrc = null, pvPage = 1, pvImg = null, pvImgSrc = null, pvToken = 0, pvCache = null;
+
+async function refreshPreview() {
+  const token = ++pvToken;
+  if (!pdfBytes || !window.pdfjsLib) { $('pvWrap').style.display = 'none'; return; }
+  $('pvWrap').style.display = 'block';
+  try {
+    if (pvDocSrc !== pdfBytes) {
+      pvDoc = await pdfjsLib.getDocument({ data: pdfBytes.slice() }).promise;
+      pvDocSrc = pdfBytes; pvPage = 1; pvCache = null;
+    }
+    if (imgBitmapPng && pvImgSrc !== imgBitmapPng) {
+      pvImg = await new Promise((res, rej) => {
+        const i = new Image();
+        i.onload = () => res(i); i.onerror = rej;
+        i.src = URL.createObjectURL(new Blob([imgBitmapPng], { type: 'image/png' }));
+      });
+      pvImgSrc = imgBitmapPng;
+    }
+    if (token !== pvToken) return;
+
+    const total = pvDoc.numPages;
+    pvPage = Math.min(Math.max(1, pvPage), total);
+    $('pvInfo').textContent = 'Page ' + pvPage + ' / ' + total;
+    $('pvPrev').disabled = pvPage <= 1;
+    $('pvNext').disabled = pvPage >= total;
+
+    // render the PDF page once (transparent background) and cache it
+    if (!pvCache || pvCache.page !== pvPage || pvCache.doc !== pvDoc) {
+      const page = await pvDoc.getPage(pvPage);
+      const vp1 = page.getViewport({ scale: 1 });
+      const scale = Math.min(2, 800 / vp1.width);
+      const vp = page.getViewport({ scale });
+      const off = document.createElement('canvas');
+      off.width = Math.floor(vp.width); off.height = Math.floor(vp.height);
+      await page.render({
+        canvasContext: off.getContext('2d'), viewport: vp, background: 'rgba(0,0,0,0)'
+      }).promise;
+      pvCache = { doc: pvDoc, page: pvPage, canvas: off, ptW: vp1.width, ptH: vp1.height };
+    }
+    if (token !== pvToken) return;
+    drawPreview();
+  } catch (e) {
+    console.error(e);
+    $('pvNote').textContent = 'Preview nahi ban paya (PDF protected ya damaged ho sakti hai). Watermark phir bhi lag sakta hai.';
+  }
+}
+
+function drawPreview() {
+  if (!pvCache) return;
+  const { canvas: pageCv, ptW: pw, ptH: ph } = pvCache;
+  const cv = $('pvCanvas');
+  cv.width = pageCv.width; cv.height = pageCv.height;
+  const ctx = cv.getContext('2d');
+  const s = cv.width / pw; // points -> pixels
+
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+
+  const drawWm = () => {
+    if (!pvImg) return;
+    const sizePct = +$('size').value / 100;
+    const opacity = +$('opacity').value / 100;
+    const rad = (+$('rotation').value) * Math.PI / 180;
+    const w = pw * sizePct, h = w * (pvImg.naturalHeight / pvImg.naturalWidth);
+    const margin = 24;
+    const place = (cx, cy) => {            // cx, cy in PDF points (y up)
+      ctx.save();
+      ctx.globalAlpha = opacity;
+      ctx.translate(cx * s, (ph - cy) * s);
+      ctx.rotate(-rad);                    // PDF rotates counter-clockwise
+      ctx.drawImage(pvImg, -w / 2 * s, -h / 2 * s, w * s, h * s);
+      ctx.restore();
+    };
+    if ($('tile').checked) {
+      for (let cy = h / 2; cy < ph + h; cy += h * 1.5)
+        for (let cx = w / 2; cx < pw + w; cx += w * 1.5) place(cx, cy);
+    } else {
+      const col = position % 3, row = Math.floor(position / 3);
+      place(
+        col === 0 ? margin + w / 2 : col === 1 ? pw / 2 : pw - margin - w / 2,
+        row === 0 ? ph - margin - h / 2 : row === 1 ? ph / 2 : margin + h / 2
+      );
+    }
+  };
+
+  const under = $('layer').value === 'under';
+  if (under) { drawWm(); ctx.drawImage(pageCv, 0, 0); }
+  else       { ctx.drawImage(pageCv, 0, 0); drawWm(); }
+
+  // note
+  let note = '';
+  if (!pvImg) note = 'Watermark image select karo, phir yaha preview dikhega.';
+  else {
+    try {
+      const t = parsePages($('pages').value, pvDoc.numPages);
+      note = t.includes(pvPage - 1) ? '' : 'Is page par watermark nahi lagega (Pages setting ke hisaab se).';
+    } catch (e) { note = e.message; }
+  }
+  $('pvNote').textContent = note;
+}
+
+$('pvPrev').onclick = () => { pvPage--; refreshPreview(); };
+$('pvNext').onclick = () => { pvPage++; refreshPreview(); };
+['size', 'opacity', 'rotation', 'tile', 'pages', 'layer'].forEach(id => {
+  $(id).addEventListener('input', drawPreview);
+  $(id).addEventListener('change', drawPreview);
+});
+$('posGrid').addEventListener('click', () => setTimeout(drawPreview, 0));
+
+// ================= TEMPLATES (IndexedDB) =================
+const DB_NAME = 'wm-templates', STORE = 'templates';
+function dbOpen() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'name' });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function dbAll() {
+  const db = await dbOpen();
+  return new Promise((res, rej) => {
+    const q = db.transaction(STORE).objectStore(STORE).getAll();
+    q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
+  });
+}
+async function dbPut(rec) {
+  const db = await dbOpen();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).put(rec);
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+  });
+}
+async function dbDel(name) {
+  const db = await dbOpen();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).delete(name);
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+  });
+}
+
+let templates = [];
+async function loadTemplateList(selectName) {
+  try { templates = await dbAll(); }
+  catch (e) { templates = []; $('tplNote').textContent = 'Is browser me template save nahi ho sakta (storage blocked). Chrome me kholo.'; return; }
+  const sel = $('tplSel');
+  sel.innerHTML = '<option value="">— Koi template nahi —</option>' +
+    templates.map(t => '<option value="' + t.name.replace(/"/g, '&quot;') + '">' + t.name.replace(/</g, '&lt;') + '</option>').join('');
+  if (selectName) sel.value = selectName;
+}
+
+function applyTemplate(t) {
+  imgBitmapPng = t.image;
+  $('imgName').textContent = '✓ Template: ' + t.name;
+  $('imgDrop').classList.add('has');
+  const url = URL.createObjectURL(new Blob([t.image], { type: 'image/png' }));
+  $('imgPrev').innerHTML = '<img src="' + url + '" alt="preview">';
+
+  const s = t.settings;
+  [['size', s.size], ['opacity', s.opacity], ['rotation', s.rotation]].forEach(([id, v]) => {
+    $(id).value = v; $(id).dispatchEvent(new Event('input'));
+  });
+  $('tile').checked = !!s.tile;
+  $('pages').value = s.pages || 'all';
+  $('layer').value = s.layer || 'over';
+  position = s.position;
+  [...$('posGrid').children].forEach((c, j) => c.classList.toggle('on', j === position));
+
+  $('tplName').value = t.name;
+  msg('Template "' + t.name + '" load ho gaya. Ab sirf PDF select karo.');
+  refreshBtn(); refreshPreview();
+}
+
+$('tplSel').addEventListener('change', () => {
+  const t = templates.find(x => x.name === $('tplSel').value);
+  if (t) { applyTemplate(t); try { localStorage.setItem('wm-last', t.name); } catch (e) {} }
+  else { try { localStorage.removeItem('wm-last'); } catch (e) {} }
+});
+
+$('tplSave').addEventListener('click', async () => {
+  const name = $('tplName').value.trim();
+  if (!imgBitmapPng) return msg('Pehle watermark image select karo.', true);
+  if (!name) return msg('Template ka naam likho.', true);
+  try {
+    await dbPut({
+      name, image: imgBitmapPng,
+      settings: {
+        size: +$('size').value, opacity: +$('opacity').value, rotation: +$('rotation').value,
+        position, tile: $('tile').checked, pages: $('pages').value, layer: $('layer').value
+      }
+    });
+    try { localStorage.setItem('wm-last', name); } catch (e) {}
+    await loadTemplateList(name);
+    msg('Template "' + name + '" save ho gaya ✓');
+  } catch (e) { console.error(e); msg('Save nahi ho paya. Chrome me kholo (private mode me kaam nahi karta).', true); }
+});
+
+$('tplDel').addEventListener('click', async () => {
+  const name = $('tplSel').value;
+  if (!name) return msg('Pehle list se template chuno.', true);
+  if (!confirm('"' + name + '" delete karna hai?')) return;
+  try {
+    await dbDel(name);
+    try { if (localStorage.getItem('wm-last') === name) localStorage.removeItem('wm-last'); } catch (e) {}
+    await loadTemplateList();
+    msg('Template delete ho gaya.');
+  } catch (e) { msg('Delete nahi ho paya.', true); }
+});
+
+// auto-load last used template on open
+(async () => {
+  let last = null;
+  try { last = localStorage.getItem('wm-last'); } catch (e) {}
+  await loadTemplateList(last);
+  const t = templates.find(x => x.name === last);
+  if (t) applyTemplate(t);
+})();
+</script>
+</body>
+</html>
