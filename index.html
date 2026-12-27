@@ -544,3 +544,32 @@ $('tplDel').addEventListener('click', async () => {
 </script>
 </body>
 </html>
+// ===== Download file ka naam (sabse upar) =====
+(function () {
+  const box = document.createElement('div');
+  box.className = 'card';
+  box.innerHTML =
+    '<h2>📄 Download file ka naam</h2>' +
+    '<input type="text" id="outName" placeholder="Jaise: Report-2026">' +
+    '<small>.pdf apne aap lag jayega</small>';
+  const main = document.querySelector('main');
+  main.insertBefore(box, main.firstChild);
+
+  const cleanName = () => {
+    let n = $('outName').value.replace(/[\\/:*?"<>|]/g, '').trim().replace(/\.pdf$/i, '');
+    return (n || pdfFileName.replace(/\.pdf$/i, '') + '-watermarked') + '.pdf';
+  };
+
+  // PDF select hote hi default naam bhar do
+  new MutationObserver(() => {
+    $('outName').value = pdfFileName.replace(/\.pdf$/i, '') + '-watermarked';
+  }).observe($('pdfName'), { childList: true, characterData: true, subtree: true });
+
+  // Download link ban te hi naam laga do
+  const setName = () => {
+    const a = $('dl').querySelector('a');
+    if (a) a.download = cleanName();
+  };
+  new MutationObserver(setName).observe($('dl'), { childList: true });
+  $('outName').addEventListener('input', setName);
+})();
